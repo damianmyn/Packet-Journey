@@ -1,0 +1,723 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>IP Routing — Packet Journey</title>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500&family=Styrene+A:ital,wght@0,400;0,500;0,700;1,400&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500&family=Lora:ital,wght@0,400;0,600;0,700;1,400&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg:      #1a1714;        /* deep warm charcoal */
+    --bg2:     #211e1a;        /* slightly lighter */
+    --panel:   #262220;        /* warm dark panel */
+    --border:  #38322c;        /* warm dark border */
+    --border2: #4a4238;        /* lighter border */
+    --accent:  #d4724a;        /* Claude terracotta */
+    --accent2: #c49a3c;        /* warm amber */
+    --accent3: #6aaa8e;        /* muted sage */
+    --warn:    #e07b30;        /* deep orange */
+    --text:    #ede0d0;        /* warm cream */
+    --text2:   #b8a898;        /* muted cream */
+    --dim:     #6b5e52;        /* dark warm muted */
+    --packet:  #d4724a;
+    --glow:    0 2px 20px rgba(212,114,74,0.35);
+    --glow2:   0 2px 16px rgba(196,154,60,0.25);
+    --shadow:  0 1px 3px rgba(0,0,0,0.3), 0 4px 16px rgba(0,0,0,0.2);
+    --shadow-lg: 0 2px 8px rgba(0,0,0,0.35), 0 8px 32px rgba(0,0,0,0.25);
+  }
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'Lora', Georgia, serif;
+    font-size: 16px;
+    min-height: 100vh;
+    overflow-x: hidden;
+  }
+
+  /* Subtle warm texture pattern */
+  body::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    background-image:
+      radial-gradient(circle at 1px 1px, rgba(212,114,74,0.08) 1px, transparent 0);
+    background-size: 28px 28px;
+    pointer-events: none;
+    z-index: 0;
+  }
+
+  .page { position: relative; z-index: 1; max-width: 1200px; margin: 0 auto; padding: 52px 28px 80px; }
+
+  /* Header */
+  header { text-align: center; margin-bottom: 64px; }
+
+  /* Claude logo mark */
+  .claude-mark {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 20px;
+    padding: 6px 14px;
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 99px;
+    box-shadow: var(--shadow);
+  }
+  .claude-dot {
+    width: 8px; height: 8px;
+    background: var(--accent);
+    border-radius: 50%;
+  }
+  .claude-mark span {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 11px;
+    color: var(--dim);
+    letter-spacing: 2px;
+    text-transform: uppercase;
+  }
+
+  h1 {
+    font-family: 'Lora', Georgia, serif;
+    font-size: clamp(28px, 4.5vw, 50px);
+    font-weight: 700;
+    letter-spacing: -0.5px;
+    line-height: 1.1;
+    color: var(--text);
+  }
+  h1 em { font-style: italic; color: var(--accent); }
+  .subtitle { margin-top: 14px; color: var(--dim); font-size: 14px; font-family: 'JetBrains Mono', monospace; letter-spacing: 0.5px; }
+
+  /* Section labels */
+  .topology-section { margin-bottom: 48px; }
+  .section-label {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 10px;
+    color: var(--dim);
+    letter-spacing: 3px;
+    text-transform: uppercase;
+    margin-bottom: 18px;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+  .section-label::before { content: ''; width: 20px; height: 1px; background: var(--accent); flex-shrink: 0; }
+  .section-label::after  { content: ''; flex: 1; height: 1px; background: var(--border); }
+
+  #topology-canvas {
+    width: 100%;
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    display: block;
+    box-shadow: var(--shadow-lg);
+  }
+
+  /* Controls */
+  .controls {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-bottom: 28px;
+    flex-wrap: wrap;
+  }
+
+  .btn {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 11px;
+    letter-spacing: 1.5px;
+    padding: 10px 22px;
+    border-radius: 8px;
+    border: 1px solid var(--border2);
+    background: var(--panel);
+    color: var(--text2);
+    cursor: pointer;
+    text-transform: uppercase;
+    transition: all 0.18s;
+    box-shadow: var(--shadow);
+  }
+  .btn:hover {
+    background: var(--accent);
+    color: #fff;
+    border-color: var(--accent);
+    box-shadow: var(--glow);
+    transform: translateY(-1px);
+  }
+  .btn.btn-green {
+    background: var(--accent);
+    color: #fff;
+    border-color: var(--accent);
+    box-shadow: var(--glow);
+  }
+  .btn.btn-green:hover {
+    background: #b8532e;
+    border-color: #b8532e;
+    box-shadow: 0 2px 20px rgba(201,100,66,0.4);
+  }
+  .btn:disabled { opacity: 0.35; cursor: not-allowed; transform: none; box-shadow: none; }
+  .btn:disabled:hover { background: var(--panel); color: var(--text2); border-color: var(--border2); box-shadow: none; }
+
+  .step-indicator {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 12px;
+    color: var(--dim);
+    margin-left: auto;
+  }
+  .step-indicator span { color: var(--accent); font-weight: 500; }
+
+  /* Step panel */
+  .step-panel {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    border-top: 3px solid var(--accent);
+    padding: 28px 32px;
+    margin-bottom: 28px;
+    min-height: 240px;
+    transition: border-top-color 0.3s;
+    box-shadow: var(--shadow-lg);
+  }
+  .step-panel.hop { border-top-color: var(--accent3); }
+  .step-panel.arp { border-top-color: var(--warn); }
+
+  .step-title {
+    font-family: 'Lora', Georgia, serif;
+    font-size: 19px;
+    font-weight: 700;
+    margin-bottom: 6px;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    color: var(--text);
+  }
+  .step-icon {
+    width: 34px; height: 34px;
+    border-radius: 8px;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 12px;
+    font-family: 'JetBrains Mono', monospace;
+    font-weight: 500;
+    flex-shrink: 0;
+  }
+  .icon-host   { background: rgba(201,100,66,0.12); border: 1px solid rgba(201,100,66,0.3); color: var(--accent); }
+  .icon-router { background: rgba(74,124,111,0.12); border: 1px solid rgba(74,124,111,0.3); color: var(--accent3); }
+  .icon-arp    { background: rgba(184,92,0,0.10);   border: 1px solid rgba(184,92,0,0.3);   color: var(--warn); }
+
+  .step-desc { color: var(--text2); font-size: 14px; margin-bottom: 20px; line-height: 1.7; font-family: 'Lora', Georgia, serif; font-style: italic; }
+
+  .packet-state {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 14px;
+    margin-bottom: 18px;
+  }
+  @media(max-width:600px) { .packet-state { grid-template-columns: 1fr; } }
+
+  .field-label {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 9px;
+    color: var(--dim);
+    letter-spacing: 2px;
+    text-transform: uppercase;
+    margin-bottom: 6px;
+  }
+  .field-val {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 12px;
+    color: var(--text2);
+    background: var(--bg2);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 10px 14px;
+    line-height: 1.9;
+  }
+  .field-val .hi      { color: var(--accent); }
+  .field-val .hi2     { color: var(--accent3); }
+  .field-val .warn    { color: var(--warn); }
+  .field-val .changed { color: var(--accent); font-weight: 500; }
+
+  .action-log {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 11.5px;
+    line-height: 2;
+    border-top: 1px solid var(--border);
+    padding-top: 16px;
+    color: var(--dim);
+  }
+  .action-log .log-line::before { content: '▸ '; color: var(--accent3); }
+  .action-log .log-arp::before  { content: '◆ '; color: var(--warn); }
+  .action-log .log-fib::before  { content: '⊕ '; color: var(--accent); }
+  .action-log .log-ok::before   { content: '✓ '; color: var(--accent3); }
+
+  /* Frame visualizer */
+  .frame-vis {
+    display: flex;
+    height: 46px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    overflow: hidden;
+    margin-top: 16px;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 11px;
+  }
+  .frame-block {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0 10px;
+    text-align: center;
+    line-height: 1.3;
+    transition: all 0.4s;
+    white-space: nowrap;
+  }
+  .fb-eth     { background: rgba(201,100,66,0.1);  border-right: 1px solid var(--border); color: var(--accent);  flex: 0 0 160px; }
+  .fb-ip      { background: rgba(139,105,20,0.08); border-right: 1px solid var(--border); color: var(--accent2); flex: 1; }
+  .fb-payload { background: rgba(74,124,111,0.07);                                         color: var(--accent3); flex: 0 0 80px; }
+  .fb-eth.changed { background: rgba(201,100,66,0.28); animation: pulse-terra 0.6s ease; }
+  .fb-ip.changed  { background: rgba(184,92,0,0.18);   animation: pulse-amber 0.6s ease; }
+
+  @keyframes pulse-terra { 0%,100%{background:rgba(201,100,66,0.10)} 50%{background:rgba(201,100,66,0.35)} }
+  @keyframes pulse-amber { 0%,100%{background:rgba(139,105,20,0.08)} 50%{background:rgba(184,92,0,0.28)} }
+
+  /* Summary table */
+  .summary-table { width: 100%; border-collapse: collapse; font-family: 'JetBrains Mono', monospace; font-size: 12px; }
+  .summary-table th {
+    text-align: left;
+    padding: 11px 16px;
+    background: var(--bg2);
+    color: var(--dim);
+    font-size: 9px;
+    letter-spacing: 2px;
+    text-transform: uppercase;
+    border-bottom: 1px solid var(--border);
+  }
+  .summary-table td { padding: 11px 16px; border-bottom: 1px solid var(--border); color: var(--text2); }
+  .summary-table tr.active-row td { background: rgba(201,100,66,0.06); color: var(--accent); }
+  .summary-table tr:hover td { background: rgba(201,100,66,0.03); }
+  .ttl-badge {
+    display: inline-block;
+    background: rgba(201,100,66,0.1);
+    border: 1px solid rgba(201,100,66,0.3);
+    color: var(--accent);
+    padding: 2px 10px;
+    border-radius: 99px;
+    font-size: 11px;
+  }
+</style>
+</head>
+<body>
+<div class="page">
+
+  <header>
+    <div class="claude-mark"><div class="claude-dot"></div><span>Damian Mynhardt · Network Analysis</span></div>
+    <h1>IP Routing &amp; <em>Packet Journey</em></h1>
+    <p class="subtitle">multi-router topology — 10.0.1.10 → 192.168.100.50</p>
+  </header>
+
+  <!-- TOPOLOGY -->
+  <div class="topology-section">
+    <div class="section-label">Network Topology</div>
+    <canvas id="topology-canvas" height="260"></canvas>
+  </div>
+
+  <!-- CONTROLS -->
+  <div class="section-label">Packet Journey — Step Through Each Hop</div>
+  <div class="controls">
+    <button class="btn" id="btn-prev" disabled onclick="prevStep()">◀ Prev</button>
+    <button class="btn btn-green" id="btn-next" onclick="nextStep()">Next ▶</button>
+    <button class="btn" onclick="reset()" style="border-color:var(--dim);color:var(--dim)">↺ Reset</button>
+    <div class="step-indicator">Step <span id="step-num">0</span> / <span id="step-total">0</span></div>
+  </div>
+
+  <!-- STEP DETAIL -->
+  <div class="step-panel" id="step-panel">
+    <div class="step-title"><div class="step-icon icon-host" id="step-icon">A</div><span id="step-title">Press "Next" to begin the packet journey</span></div>
+    <div class="step-desc" id="step-desc">Host A (10.0.1.10) wants to send a packet to Host B (192.168.100.50) across 3 routers.</div>
+    <div class="packet-state" id="packet-state" style="display:none"></div>
+    <div class="frame-vis" id="frame-vis">
+      <div class="frame-block fb-eth">Ethernet Header<br>L2 Rewrite</div>
+      <div class="frame-block fb-ip">IP Header<br>src=10.0.1.10 · dst=192.168.100.50 · TTL=64</div>
+      <div class="frame-block fb-payload">Payload</div>
+    </div>
+    <div class="action-log" id="action-log" style="margin-top:16px;display:none"></div>
+  </div>
+
+  <!-- SUMMARY TABLE -->
+  <div class="section-label">Journey Summary</div>
+  <div style="background:var(--panel);border:1px solid var(--border);border-radius:12px;overflow-x:auto;box-shadow:var(--shadow-lg);">
+    <table class="summary-table">
+      <thead>
+        <tr>
+          <th>Hop</th><th>Device</th><th>FIB Match</th><th>Action</th><th>TTL</th><th>L2 Dst MAC</th>
+        </tr>
+      </thead>
+      <tbody id="summary-body">
+        <tr><td>0</td><td>Host A</td><td>—</td><td>ARP for gateway · send to R1</td><td><span class="ttl-badge">64</span></td><td>R1:eth0 MAC</td></tr>
+        <tr><td>1</td><td>R1</td><td>192.168.100.0/24 (24-bit)</td><td>LPM hit · ARP cache hit · fwd</td><td><span class="ttl-badge">63</span></td><td>R2:eth0 MAC</td></tr>
+        <tr><td>2</td><td>R2</td><td>192.168.100.0/24 (24-bit)</td><td>LPM hit · ARP MISS → resolve</td><td><span class="ttl-badge">62</span></td><td>R3:eth0 MAC</td></tr>
+        <tr><td>3</td><td>R3</td><td>192.168.100.0/24 (Connected)</td><td>Last-hop · ARP for Host B</td><td><span class="ttl-badge">61</span></td><td>HostB MAC</td></tr>
+        <tr><td>✓</td><td>Host B</td><td>—</td><td>Packet delivered</td><td><span class="ttl-badge" style="background:rgba(74,124,111,0.12);border-color:rgba(74,124,111,0.35);color:#4a7c6f">61</span></td><td>—</td></tr>
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<script>
+// ─── TOPOLOGY CANVAS ─────────────────────────────────────────────────────────
+const canvas = document.getElementById('topology-canvas');
+const ctx = canvas.getContext('2d');
+let W, H, nodes, links;
+let activePacketPos = null; // {from, to, t} for animation
+let packetAnimId = null;
+let currentStep = -1;
+
+const STEPS = [
+  {
+    title: 'Host A — Originating the Packet',
+    iconClass: 'icon-host', iconText: 'A',
+    panelClass: '',
+    desc: 'Host A (10.0.1.10) must reach 192.168.100.50. It checks: is the destination on my subnet (10.0.1.0/24)? No. So it forwards to its default gateway: R1 at 10.0.1.1.',
+    eth: { src: 'HostA:MAC', dst: 'R1:eth0 MAC', changed: true },
+    ip: { src: '10.0.1.10', dst: '192.168.100.50', ttl: 64, changed: false },
+    logs: [
+      { cls:'log-line', text:'Destination 192.168.100.50 not in subnet 10.0.1.0/24' },
+      { cls:'log-arp',  text:'ARP Request: "Who has 10.0.1.1?"' },
+      { cls:'log-ok',   text:'ARP Reply: 10.0.1.1 is at AA:BB:CC:00:00:01' },
+      { cls:'log-line', text:'Build frame: dst=AA:BB:CC:00:00:01 → send to R1' },
+    ],
+    activeLink: 0, activeNode: 0
+  },
+  {
+    title: 'Router R1 — Hop 1 (FIB Lookup)',
+    iconClass: 'icon-router', iconText: 'R1',
+    panelClass: 'hop',
+    desc: 'R1 strips the Ethernet header, performs a FIB longest-prefix match on 192.168.100.50. The /24 entry wins. ARP cache has R2\'s MAC. TTL decremented 64→63. New L2 header built.',
+    eth: { src: 'R1:eth1 MAC', dst: 'R2:eth0 MAC', changed: true },
+    ip: { src: '10.0.1.10', dst: '192.168.100.50', ttl: 63, changed: true },
+    logs: [
+      { cls:'log-line', text:'Strip Ethernet header from incoming frame' },
+      { cls:'log-fib',  text:'FIB LPM: 192.168.100.50 → 192.168.100.0/24 (24-bit match) ✓' },
+      { cls:'log-fib',  text:'Also matches 0.0.0.0/0 (0-bit) — /24 wins (longer)' },
+      { cls:'log-line', text:'Next-hop: 10.0.2.2, egress: eth1' },
+      { cls:'log-ok',   text:'ARP cache HIT: 10.0.2.2 → DD:EE:FF:00:00:02' },
+      { cls:'log-line', text:'TTL: 64 → 63. Rewrite L2. Forward.' },
+    ],
+    activeLink: 1, activeNode: 1
+  },
+  {
+    title: 'Router R2 — Hop 2 (ARP Cache Miss)',
+    iconClass: 'icon-router', iconText: 'R2',
+    panelClass: 'arp',
+    desc: 'R2 performs LPM, finds 192.168.100.0/24 → next-hop 10.0.3.2. But the ARP cache has NO entry for 10.0.3.2. R2 broadcasts an ARP Request, waits for the reply, then forwards.',
+    eth: { src: 'R2:eth1 MAC', dst: 'R3:eth0 MAC', changed: true },
+    ip: { src: '10.0.1.10', dst: '192.168.100.50', ttl: 62, changed: true },
+    logs: [
+      { cls:'log-line', text:'Strip Ethernet header from incoming frame' },
+      { cls:'log-fib',  text:'FIB LPM: 192.168.100.50 → 192.168.100.0/24 (24-bit) ✓' },
+      { cls:'log-line', text:'Next-hop: 10.0.3.2, egress: eth1' },
+      { cls:'log-arp',  text:'ARP cache MISS for 10.0.3.2 — sending ARP Request (broadcast)' },
+      { cls:'log-arp',  text:'"Who has 10.0.3.2? Tell 10.0.3.1" → ff:ff:ff:ff:ff:ff' },
+      { cls:'log-ok',   text:'ARP Reply: 10.0.3.2 is at GG:HH:II:00:00:03' },
+      { cls:'log-line', text:'Packet released. TTL: 63 → 62. Rewrite L2. Forward.' },
+    ],
+    activeLink: 2, activeNode: 2
+  },
+  {
+    title: 'Router R3 — Hop 3 (Last-Hop Router)',
+    iconClass: 'icon-router', iconText: 'R3',
+    panelClass: 'hop',
+    desc: 'R3 is directly connected to 192.168.100.0/24. The destination host IS on R3\'s subnet. R3 ARPs for Host B directly, then delivers the packet with final TTL=61.',
+    eth: { src: 'R3:eth1 MAC', dst: 'HostB MAC', changed: true },
+    ip: { src: '10.0.1.10', dst: '192.168.100.50', ttl: 61, changed: true },
+    logs: [
+      { cls:'log-line', text:'Strip Ethernet header from incoming frame' },
+      { cls:'log-fib',  text:'FIB LPM: 192.168.100.50 → 192.168.100.0/24 (Connected) ✓' },
+      { cls:'log-line', text:'Destination is directly reachable on eth1' },
+      { cls:'log-arp',  text:'ARP for host: "Who has 192.168.100.50? Tell 192.168.100.1"' },
+      { cls:'log-ok',   text:'ARP Reply: 192.168.100.50 is at JJ:KK:LL:00:00:04' },
+      { cls:'log-line', text:'TTL: 62 → 61. Rewrite L2. Deliver to Host B.' },
+    ],
+    activeLink: 3, activeNode: 3
+  },
+  {
+    title: 'Host B — Packet Delivered ✓',
+    iconClass: 'icon-host', iconText: 'B',
+    panelClass: '',
+    desc: 'Host B (192.168.100.50) receives the packet. The IP source is 10.0.1.10, destination matches its own address. The payload is handed to the upper-layer protocol. Journey complete.',
+    eth: { src: 'R3:eth1 MAC', dst: 'HostB MAC', changed: false },
+    ip: { src: '10.0.1.10', dst: '192.168.100.50', ttl: 61, changed: false },
+    logs: [
+      { cls:'log-ok',  text:'Frame received — destination MAC matches Host B NIC' },
+      { cls:'log-ok',  text:'IP destination 192.168.100.50 matches — packet accepted' },
+      { cls:'log-ok',  text:'Payload delivered to upper-layer protocol (TCP/UDP)' },
+      { cls:'log-ok',  text:'Journey complete: 3 router hops, TTL 64→61 (-3)' },
+    ],
+    activeLink: -1, activeNode: 4
+  }
+];
+
+function buildLayout() {
+  W = canvas.offsetWidth;
+  H = 260;
+  canvas.width = W;
+  canvas.height = H;
+
+  const pad = 60;
+  const usableW = W - pad * 2;
+  const y = H / 2;
+
+  // Nodes: HostA, R1, R2, R3, HostB
+  nodes = [
+    { id: 0, label: 'Host A',  sub: '10.0.1.10',    type: 'host',   x: pad,                    y },
+    { id: 1, label: 'R1',      sub: '10.0.1.1',      type: 'router', x: pad + usableW * 0.25,   y },
+    { id: 2, label: 'R2',      sub: '10.0.2.1',      type: 'router', x: pad + usableW * 0.5,    y },
+    { id: 3, label: 'R3',      sub: '10.0.3.1',      type: 'router', x: pad + usableW * 0.75,   y },
+    { id: 4, label: 'Host B',  sub: '192.168.100.50',type: 'host',   x: pad + usableW,          y },
+  ];
+
+  links = [
+    { from: 0, to: 1, label: '10.0.1.0/24' },
+    { from: 1, to: 2, label: '10.0.2.0/30' },
+    { from: 2, to: 3, label: '10.0.3.0/30' },
+    { from: 3, to: 4, label: '192.168.100.0/24' },
+  ];
+}
+
+function drawTopology(activeLink = -1, activeNodeId = -1, packetT = null, packetLink = -1) {
+  ctx.clearRect(0, 0, W, H);
+
+  // Draw links
+  links.forEach((lk, i) => {
+    const a = nodes[lk.from], b = nodes[lk.to];
+    const isActive = i === activeLink;
+    const isPast = i < activeLink;
+    ctx.beginPath();
+    ctx.moveTo(a.x, a.y);
+    ctx.lineTo(b.x, b.y);
+    ctx.strokeStyle = isActive ? '#d4724a' : isPast ? 'rgba(212,114,74,0.45)' : '#38322c';
+    ctx.lineWidth = isActive ? 2.5 : 1.5;
+    if (isActive) { ctx.shadowColor = '#d4724a'; ctx.shadowBlur = 10; }
+    ctx.stroke();
+    ctx.shadowBlur = 0;
+
+    // Subnet label
+    const mx = (a.x + b.x) / 2, my = a.y - 22;
+    ctx.font = '10px JetBrains Mono';
+    ctx.fillStyle = isActive ? '#d4724a' : isPast ? 'rgba(212,114,74,0.55)' : '#4a4238';
+    ctx.textAlign = 'center';
+    ctx.fillText(lk.label, mx, my);
+
+    // Direction arrow (active link)
+    if (isActive) {
+      drawArrow(ctx, a.x + 40, a.y, b.x - 40, b.y, '#d4724a');
+    }
+  });
+
+  // Animated packet
+  if (packetT !== null && packetLink >= 0 && packetLink < links.length) {
+    const lk = links[packetLink];
+    const a = nodes[lk.from], b = nodes[lk.to];
+    const px = a.x + (b.x - a.x) * packetT;
+    const py = a.y;
+    ctx.beginPath();
+    ctx.arc(px, py, 8, 0, Math.PI * 2);
+    ctx.fillStyle = '#d4724a';
+    ctx.shadowColor = '#d4724a';
+    ctx.shadowBlur = 20;
+    ctx.fill();
+    ctx.shadowBlur = 0;
+    ctx.fillStyle = '#fff';
+    ctx.font = 'bold 8px Share Tech Mono';
+    ctx.textAlign = 'center';
+    ctx.fillText('PKT', px, py + 3);
+  }
+
+  // Draw nodes
+  nodes.forEach(n => {
+    const isActive = n.id === activeNodeId;
+    const isPast = n.id < activeNodeId && activeNodeId >= 0;
+    const r = n.type === 'router' ? 26 : 22;
+
+    ctx.beginPath();
+    if (n.type === 'router') {
+      // Hexagon
+      for (let i = 0; i < 6; i++) {
+        const angle = Math.PI / 180 * (60 * i - 30);
+        const px = n.x + r * Math.cos(angle);
+        const py = n.y + r * Math.sin(angle);
+        i === 0 ? ctx.moveTo(px, py) : ctx.lineTo(px, py);
+      }
+      ctx.closePath();
+    } else {
+      ctx.arc(n.x, n.y, r, 0, Math.PI * 2);
+    }
+    ctx.fillStyle = isActive ? (n.type === 'host' ? 'rgba(212,114,74,0.22)' : 'rgba(106,170,142,0.22)')
+                   : isPast ? 'rgba(212,114,74,0.08)' : '#262220';
+    ctx.strokeStyle = isActive ? (n.type === 'host' ? '#d4724a' : '#6aaa8e')
+                    : isPast ? 'rgba(212,114,74,0.35)' : '#38322c';
+    ctx.lineWidth = isActive ? 2 : 1;
+    if (isActive) { ctx.shadowColor = n.type === 'host' ? '#d4724a' : '#6aaa8e'; ctx.shadowBlur = 12; }
+    ctx.fill();
+    ctx.stroke();
+    ctx.shadowBlur = 0;
+
+    ctx.textAlign = 'center';
+    ctx.font = `600 12px Lora`;
+    ctx.fillStyle = isActive ? (n.type === 'host' ? '#d4724a' : '#6aaa8e') : isPast ? 'rgba(212,114,74,0.5)' : '#6b5e52';
+    ctx.fillText(n.label, n.x, n.y + 4);
+
+    // Sub-label
+    ctx.font = '9px JetBrains Mono';
+    ctx.fillStyle = isActive ? '#b8a898' : '#38322c';
+    ctx.fillText(n.sub, n.x, n.y + r + 14);
+  });
+}
+
+function drawArrow(ctx, x1, y1, x2, y2, color) {
+  const headLen = 10;
+  const angle = Math.atan2(y2 - y1, x2 - x1);
+  ctx.beginPath();
+  ctx.moveTo(x2, y2);
+  ctx.lineTo(x2 - headLen * Math.cos(angle - Math.PI/6), y2 - headLen * Math.sin(angle - Math.PI/6));
+  ctx.moveTo(x2, y2);
+  ctx.lineTo(x2 - headLen * Math.cos(angle + Math.PI/6), y2 - headLen * Math.sin(angle + Math.PI/6));
+  ctx.strokeStyle = color;
+  ctx.lineWidth = 2;
+  ctx.stroke();
+}
+
+// ─── PACKET ANIMATION ────────────────────────────────────────────────────────
+function animatePacket(linkIdx, onDone) {
+  let t = 0;
+  const speed = 0.018;
+  function frame() {
+    t += speed;
+    if (t >= 1) { t = 1; drawTopology(linkIdx, linkIdx + 1, null, -1); onDone && onDone(); return; }
+    drawTopology(linkIdx, -1, t, linkIdx);
+    requestAnimationFrame(frame);
+  }
+  frame();
+}
+
+// ─── STEP LOGIC ──────────────────────────────────────────────────────────────
+document.getElementById('step-total').textContent = STEPS.length;
+
+function renderStep(idx) {
+  const s = STEPS[idx];
+  document.getElementById('step-num').textContent = idx + 1;
+
+  const panel = document.getElementById('step-panel');
+  panel.className = 'step-panel ' + s.panelClass;
+
+  const icon = document.getElementById('step-icon');
+  icon.className = 'step-icon ' + s.iconClass;
+  icon.textContent = s.iconText;
+
+  document.getElementById('step-title').textContent = s.title;
+  document.getElementById('step-desc').textContent = s.desc;
+
+  // Packet state fields
+  const ps = document.getElementById('packet-state');
+  ps.style.display = 'grid';
+  ps.innerHTML = `
+    <div class="field-group">
+      <div class="field-label">Ethernet Header (L2)</div>
+      <div class="field-val ${s.eth.changed ? 'changed' : ''}">
+        src: ${s.eth.src}<br>
+        dst: <span class="${s.eth.changed ? 'changed' : 'hi2'}">${s.eth.dst}</span>
+      </div>
+    </div>
+    <div class="field-group">
+      <div class="field-label">IP Header (L3)</div>
+      <div class="field-val">
+        src: <span class="hi">${s.ip.src}</span><br>
+        dst: <span class="hi">${s.ip.dst}</span><br>
+        TTL: <span class="${s.ip.changed ? 'changed' : 'warn'}">${s.ip.ttl}</span>
+      </div>
+    </div>
+  `;
+
+  // Frame visualizer
+  const fv = document.getElementById('frame-vis');
+  const ethChanged = s.eth.changed;
+  const ipChanged = s.ip.changed;
+  fv.innerHTML = `
+    <div class="frame-block fb-eth ${ethChanged ? 'changed' : ''}">L2 Rewrite<br><span style="font-size:10px">${s.eth.dst.split(' ')[0]}</span></div>
+    <div class="frame-block fb-ip ${ipChanged ? 'changed' : ''}">IP: ${s.ip.src} → ${s.ip.dst} · TTL=${s.ip.ttl}</div>
+    <div class="frame-block fb-payload">Payload</div>
+  `;
+
+  // Logs
+  const log = document.getElementById('action-log');
+  log.style.display = 'block';
+  log.innerHTML = s.logs.map(l => `<div class="log-line ${l.cls}">${l.text}</div>`).join('');
+
+  // Buttons
+  document.getElementById('btn-prev').disabled = idx === 0;
+  document.getElementById('btn-next').disabled = idx === STEPS.length - 1;
+
+  // Summary table highlight
+  const rows = document.querySelectorAll('#summary-body tr');
+  rows.forEach((r, i) => { r.classList.toggle('active-row', i === idx); });
+
+  // Topology
+  if (s.activeLink >= 0) {
+    animatePacket(s.activeLink, () => {
+      drawTopology(s.activeLink, s.activeNode);
+    });
+  } else {
+    drawTopology(s.activeLink, s.activeNode);
+  }
+}
+
+function nextStep() {
+  currentStep++;
+  renderStep(currentStep);
+}
+
+function prevStep() {
+  currentStep--;
+  renderStep(currentStep);
+}
+
+function reset() {
+  currentStep = -1;
+  document.getElementById('step-num').textContent = '0';
+  document.getElementById('step-icon').className = 'step-icon icon-host';
+  document.getElementById('step-icon').textContent = 'A';
+  document.getElementById('step-title').textContent = 'Press "Next" to begin the packet journey';
+  document.getElementById('step-desc').textContent = 'Host A (10.0.1.10) wants to send a packet to Host B (192.168.100.50) across 3 routers.';
+  document.getElementById('packet-state').style.display = 'none';
+  document.getElementById('action-log').style.display = 'none';
+  document.getElementById('step-panel').className = 'step-panel';
+  document.getElementById('btn-prev').disabled = true;
+  document.getElementById('btn-next').disabled = false;
+  document.getElementById('frame-vis').innerHTML = `
+    <div class="frame-block fb-eth">Ethernet Header<br>L2 Rewrite</div>
+    <div class="frame-block fb-ip">IP Header&nbsp;&nbsp;src=10.0.1.10 · dst=192.168.100.50 · TTL=64</div>
+    <div class="frame-block fb-payload">Payload</div>
+  `;
+  document.querySelectorAll('#summary-body tr').forEach(r => r.classList.remove('active-row'));
+  drawTopology();
+}
+
+// Init
+window.addEventListener('load', () => {
+  buildLayout();
+  drawTopology();
+});
+window.addEventListener('resize', () => {
+  buildLayout();
+  if (currentStep >= 0) {
+    const s = STEPS[currentStep];
+    drawTopology(s.activeLink, s.activeNode);
+  } else {
+    drawTopology();
+  }
+});
+</script>
+</body>
+</html>
